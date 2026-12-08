@@ -28,6 +28,14 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 
+[workspace.dependencies]
+cc-domain = { path = "crates/cc-domain" }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-appender = "0.2"
+tempfile = "3"
+
 [profile.release]
 lto = "fat"
 codegen-units = 1

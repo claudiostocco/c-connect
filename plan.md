@@ -127,7 +127,7 @@ Cada fase entrega um workspace compilável e testável, encerrando apenas após 
   - **Dependências:** Nenhuma.
   - **Critério de aceite:** `cargo check --workspace --all-targets` compila com `#![forbid(unsafe_code)]` nas camadas definidas, lints `unwrap_used`/`expect_used`/`panic` ativos e perfil `[profile.release]` configurado (`lto = "fat"`, `codegen-units = 1`, `strip = "symbols"`, `panic = "abort"`).
 
-- [ ] **T0.2 — Implementar logging estruturado rotacionado e redação de segredos**
+- [x] **T0.2 — Implementar logging estruturado rotacionado e redação de segredos**
   - **Requisitos:** `RNF-19`, [spec.md §6.4, §7.3](./spec.md).
   - **Arquivos/Módulos:** `crates/cc-platform/src/common/logging.rs`, `crates/cc-domain/src/redacted.rs`.
   - **Dependências:** `T0.1`.
