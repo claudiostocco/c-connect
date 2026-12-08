@@ -13,7 +13,7 @@ O **C-Connect** é uma aplicação desktop proprietária (uso interno) de suport
 
 ## 2. Estrutura do repositório
 
-> **Estado atual:** o repositório ainda está antes da `T0.1` (contém apenas `prd.md`, `spec.md`, `plan.md`, `.agents/` e `temp/`). O layout abaixo é o Cargo Workspace (`edition = "2024"`, sem MSRV restrita por enquanto, `publish = true`) especificado em [spec.md §2.2](./spec.md) a ser criado na Fase 0.
+> **Estado atual:** Fase 0 concluída (`T0.1`–`T0.3`). O Cargo Workspace (`edition = "2024"`, `publish = true`), lints globais, `Redacted<T>`, logging estruturado rotacionado, `deny.toml` e `.github/workflows/ci.yml` estão configurados. O layout abaixo segue [spec.md §2.2](./spec.md).
 
 A *Dependency Rule* é imposta pelo Cargo — dependências apontam **sempre para dentro**:
 

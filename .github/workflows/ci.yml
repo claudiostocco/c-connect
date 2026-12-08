@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint-and-audit:
+    name: Format, Clippy & Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Run cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+      - name: Run cargo-audit
+        uses: rustsec/audit-check@v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  test-matrix:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Clippy on target OS
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Run workspace test suite
+        run: cargo test --workspace
+
+  release-size-check:
+    name: Release Build & Binary Size Budget (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            binary: target/release/cc-desktop
+          - os: windows-latest
+            binary: target/release/cc-desktop.exe
+          - os: macos-latest
+            binary: target/release/cc-desktop
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: cargo build --release --workspace
+
+      - name: Check portable desktop binary size budget (target <= 25 MiB, alert > 50 MiB)
+        shell: bash
+        run: |
+          BIN="${{ matrix.binary }}"
+          SIZE_BYTES=$(wc -c < "$BIN" | tr -d '[:space:]')
+          SIZE_MIB=$((SIZE_BYTES / 1024 / 1024))
+          TARGET_BYTES=$((25 * 1024 * 1024))
+          ALERT_BYTES=$((50 * 1024 * 1024))
+          echo "Portable binary: $BIN (${SIZE_BYTES} bytes / ~${SIZE_MIB} MiB)"
+          if [ "$SIZE_BYTES" -gt "$ALERT_BYTES" ]; then
+            echo "::warning title=Binary size alert::cc-desktop (${SIZE_BYTES} bytes) exceeds 50 MiB alert threshold."
+          elif [ "$SIZE_BYTES" -gt "$TARGET_BYTES" ]; then
+            echo "::notice title=Binary size target::cc-desktop (${SIZE_BYTES} bytes) exceeds 25 MiB target budget."
+          else
+            echo "Binary size is within the 25 MiB target budget."
+          fi

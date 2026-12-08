@@ -133,7 +133,7 @@ Cada fase entrega um workspace compilável e testável, encerrando apenas após 
   - **Dependências:** `T0.1`.
   - **Critério de aceite:** Rotação de arquivos de log funcional com `tracing-appender`; wrapper `Redacted<T>` mascara valores em `Debug`/`Display`; teste obrigatório `structured_logger_redacts_passwords_admin_credentials_and_clipboard_content` verde.
 
-- [ ] **T0.3 — Configurar pipeline de CI multiplataforma e verificação de orçamento de binário**
+- [x] **T0.3 — Configurar pipeline de CI multiplataforma e verificação de orçamento de binário**
   - **Requisitos:** `RNF-11`, `RNF-13`, [spec.md §6.6, §8.3](./spec.md).
   - **Arquivos/Módulos:** `.github/workflows/ci.yml`, `deny.toml`.
   - **Dependências:** `T0.1`.
@@ -550,3 +550,13 @@ Estes valores padrão configuráveis foram propostos na [spec.md §4.1](./spec.m
 | `ADR-01` | Sinalização unificada QUIC + fallback TCP/TLS 443 e Relay opaco | `T1.6`, `T2.3`, `T2.4`, `T2.5`, `T2.7` |
 | `ADR-02` | Elevação padrão e handover IPC sem perda de sessão | `T3.4`, `T4.5`, `T4.8`, `T5.3`, `T5.4` |
 | `ADR-03` | Priorização de fluxos QoS em 5 níveis | `T2.6`, `T2.7` |
+
+---
+
+## Notas de implementação
+
+### Fase 0
+- **Dependências não utilizadas (Cargo 1.100):** o Cargo 1.100 habilita `cargo::unused_dependencies` e `cargo::unused_workspace_dependencies` por padrão. Para manter build e `clippy` com zero warnings, as dependências internas entre crates e `[workspace.dependencies]` estão sendo declaradas incrementalmente à medida que cada crate passa a utilizá-las, preservando a *Dependency Rule* em tempo de compilação.
+- **`rustfmt.toml`:** `imports_granularity = "Crate"` foi configurado conforme `AGENTS.md §5`; no canal `stable` o `rustfmt` emite aviso não-bloqueante informando que a opção requer `nightly`, mas mantém exit code 0.
+- **Orçamento de binário no CI (`T0.3`):** `.github/workflows/ci.yml` aplica a meta de **≤ 25 MiB** e alerta acima de **50 MiB** conforme `AGENTS.md §4` (que prevalece sobre os valores anteriores de 15/20 MiB em `plan.md`/`spec.md`).
+- **Auditoria local (`T0.3`):** `cargo-deny` e `cargo-audit` não estão instalados no ambiente local; `deny.toml` e as verificações de auditoria estão configurados para execução no pipeline de CI (GitHub Actions).
