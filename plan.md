@@ -121,7 +121,7 @@ Cada fase entrega um workspace compilável e testável, encerrando apenas após 
 
 ### Fase 0 — Bootstrap do Workspace, Observabilidade e CI Base
 
-- [ ] **T0.1 — Configurar Cargo Workspace, lints globais e esqueleto dos crates**
+- [x] **T0.1 — Configurar Cargo Workspace, lints globais e esqueleto dos crates**
   - **Requisitos:** [spec.md §2.2, §6.1–§6.2, §8.1](./spec.md), `RNF-13`.
   - **Arquivos/Módulos:** `Cargo.toml`, `rustfmt.toml`, `clippy.toml`, esqueletos `Cargo.toml`/`src/lib.rs`/`src/main.rs` em `crates/*` e `apps/*`.
   - **Dependências:** Nenhuma.
