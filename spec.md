@@ -3,12 +3,12 @@
 | Atributo | Detalhe |
 | :--- | :--- |
 | **Produto** | **C-Connect** *(nome de trabalho)* |
-| **Documento de Origem** | [prd.md](./prd.md) (v1.1) |
-| **Versão da Especificação** | 1.0 |
-| **Data** | 07/12/2026 |
+| **Documento de Origem** | [prd.md](./prd.md) (v1.2) |
+| **Versão da Especificação** | 1.1 |
+| **Data** | 08/12/2026 |
 | **Linguagem / Ecossistema** | **100% Rust** (Aplicação Local Desktop + Serviços em Nuvem em Monorepo Cargo Workspace) |
 | **Arquitetura Base** | **Clean Architecture (Hexagonal / Ports & Adapters)** + **Clean Code** |
-| **Plataformas Alvo (Local)** | Windows (x64/ARM64), macOS (Apple Silicon/x64), Linux (x64/ARM64 — X11 e Wayland) |
+| **Plataformas Alvo (Local)** | Windows (x64/ARM64) e Linux (x64/ARM64 — X11 e Wayland) com suporte total e testado desde o início; macOS (Apple Silicon/x64) com compatibilidade arquitetural |
 | **Política de Qualidade** | Mínimo de **2 testes automatizados por recurso/funcionalidade** (obrigatório em CI) |
 | **Status** | Especificação Pronta para Implementação |
 
@@ -16,7 +16,7 @@
 
 ## 1. Visão Geral Técnica e Objetivos
 
-Esta especificação traduz integralmente os requisitos funcionais (`RF-01` a `RF-38`), requisitos não funcionais (`RNF-01` a `RNF-20`) e regras de negócio (`RN-01` a `RN-07`) do [prd.md](./prd.md) em uma arquitetura técnica coesa em **Rust**.
+Esta especificação traduz integralmente os requisitos funcionais (`RF-01` a `RF-38`), requisitos não funcionais (`RNF-01` a `RNF-20`, com `RNF-09` removido do escopo v1.0) e regras de negócio (`RN-01` a `RN-07`) do [prd.md](./prd.md) em uma arquitetura técnica coesa em **Rust**.
 
 ### 1.1. Diretrizes Arquiteturais Centrais
 1. **Monorepo 100% Rust:** cliente desktop (portátil e serviço) e servidores em nuvem (sinalização e relay) compartilham exatamente o mesmo domínio base, protocolo binário versionado e camada criptográfica, eliminando divergências entre pontas.
@@ -46,12 +46,12 @@ flowchart TB
         Platform["cc-platform<br/>(Win32 / macOS / Linux FFI, UAC, Service, Clipboard, FS, Keyring)"]
         Media["cc-media<br/>(Captura, Dirty Rects, Codecs Vídeo, Qualidade Adaptativa)"]
         Transport["cc-transport<br/>(QUIC P2P, ICE/STUN, Fallback TCP/TLS, QoS Streams)"]
-        CloudInfra["cc-cloud-infra<br/>(Tokio Sockets, Registry In-Memory/Store, Rate Limit, Tracing)"]
+        CloudInfra["cc-cloud-infra<br/>(QUIC+TLS, Identity Store redb, Presence In-Memory, Rate Limit, Tracing)"]
     end
 
     subgraph Application["Camada 2 — Casos de Uso e Ports (Traits)"]
         ClientApp["cc-client-app<br/>(Use Cases Cliente + Ports de SO/Mídia/Transporte)"]
-        CloudApp["cc-cloud-app<br/>(Use Cases Nuvem + Ports de Registro/Auth/Relay)"]
+        CloudApp["cc-cloud-app<br/>(Use Cases Nuvem + Ports de Identidade/Presença/Relay)"]
     end
 
     subgraph Core["Camada 1 — Núcleo Compartilhado (Zero I/O)"]
@@ -123,18 +123,18 @@ c-connect/
 │   │                                  # TransferFiles, SyncClipboard, ManageFavorites, ...
 │   ├── cc-cloud-app/                  # [Camada 2] Casos de uso da nuvem + Traits (Ports)
 │   │   └── src/
-│   │       ├── ports/                 # DeviceRegistryPort, OrgAuthPort, RelayTicketPort, ClockPort
+│   │       ├── ports/                 # DeviceIdentityStorePort, PresenceRegistryPort, RelayTicketPort, ClockPort
 │   │       └── use_cases/             # RegisterDevice, Heartbeat, ResolvePeer, MediateHandshake,
 │   │                                  # IssueRelayTicket, ForwardOpaqueFrame
 │   ├── cc-transport/                  # [Camada 3] QUIC P2P (quinn), ICE-lite/STUN, Fallback TCP/TLS, QoS
-│   ├── cc-media/                      # [Camada 3] Encoder/Decoder adaptativo, dirty rects, escala/screenshot
+│   ├── cc-media/                      # [Camada 3] Codec software 100% Rust (dirty rects/tiles), escala/screenshot
 │   ├── cc-platform/                   # [Camada 3] Adaptadores OS (isolamento total de unsafe/FFI)
 │   │   └── src/
 │   │       ├── windows/               # DXGI/GDI, SendInput, WinService, UAC/Elevated Helper, Keyring
-│   │       ├── macos/                 # ScreenCaptureKit, CGEvent, LaunchDaemon, TCC Onboarding, Keychain
 │   │       ├── linux/                 # X11/Wayland(PipeWire), XTest/uinput, systemd, Polkit, SecretService
+│   │       ├── macos/                 # Adaptadores macOS (compatibilidade arquitetural)
 │   │       └── common/                # FileSystem sandbox/path guards, clipboard wrapper, logs rotacionados
-│   └── cc-cloud-infra/                # [Camada 3] Adaptadores Tokio, Registry concorrente, RateLimiter, Metrics
+│   └── cc-cloud-infra/                # [Camada 3] QUIC+TLS, Identity Store (redb), Presence In-Memory, RateLimiter, Metrics
 ├── apps/
 │   ├── cc-desktop/                    # [Camada 4] Binário único desktop (GUI Iced + Service + Helper)
 │   ├── cc-signal-server/              # [Camada 4] Servidor de descoberta, endereçamento e sinalização
@@ -155,7 +155,8 @@ c-connect/
 | **Criptografia Ponta a Ponta** | `snow` (Noise Protocol `XX`/`IK`), `ed25519-dalek`, `argon2`, `zeroize` | Estabelece canal E2EE autenticado por chave pública do dispositivo (`RNF-06`, `RNF-07`), hash seguro de senha não assistida com Argon2id (`RNF-08`) e limpeza de segredos da RAM. |
 | **Serialização de Protocolo** | `serde` + `postcard` (com prefixo de versão e tamanho) | Extremamente compacto, determinístico, zero-overhead e ideal para pacotes de controle, input e sinalização de baixa latência. |
 | **Interface Gráfica Desktop** | `iced` (100% Rust, licença MIT, renderização `wgpu` + fallback software `tiny-skia`) | **Sem navegador embarcado** (atende `RNF-04` e `RNF-13`), licença permissiva para uso proprietário interno, arquitetura funcional (Elm/MVU) perfeitamente aderente à Clean Architecture e excelente portabilidade Win/macOS/Linux. |
-| **Codecs de Vídeo** | Interface `VideoCodec` em `cc-media` com suporte inicial a **VP8/VP9** (via `vpx` / `rav1e`/software leve) e aceleração de hardware opcional por SO (MediaFoundation / VideoToolbox / VA-API) | Mantém o executável portátil enxuto (`RNF-13`), baixa latência interativa (`RNF-03`) e adaptação dinâmica de bitrate/FPS (`RF-20`). |
+| **Codecs de Vídeo (Mídia)** | Interface `VideoCodecPort` em `cc-media` com codec software leve **100% Rust** baseado em *dirty rects* / tiles (`64x64`), usando `lz4_flex` (lossless ultrarrápido para *Melhor Qualidade*/texto) e `jpeg-encoder` + `zune-jpeg` (lossy adaptativo para *Balanceado*/*Melhor Velocidade*), mais `png` puro Rust para screenshots (`RF-35`) e clipboard (`RF-32`) | Zero dependências C/C++, cross-compilação trivial, executável portátil enxuto (`RNF-13`), baixa latência interativa (`RNF-03`) e adaptação dinâmica de qualidade/FPS (`RF-20`), preservando a trait `VideoCodecPort` extensível para codecs/aceleração de hardware futuros. |
+| **Persistência na Nuvem** | `redb` (embedded ACID KV store **100% Rust**) | Persiste duravelmente o vínculo `DeviceId -> PublicKey` no `cc-signal-server` (`RF-03`, `RF-33`) sem dependências C externas, compatível com binários estáticos Linux (`musl`). |
 | **Credenciais Locais** | `keyring` (Windows Credential Manager, macOS Keychain, Linux Secret Service) | Atende integralmente ao `RNF-08` sem armazenar senhas em texto puro em disco. |
 | **Erros** | `thiserror` (bibliotecas) e `anyhow` (apenas `apps/*`) | Erros fortemente tipados nas camadas de domínio/aplicação e contexto ergonômico nos binários. |
 | **Observabilidade e Logs** | `tracing` + `tracing-subscriber` + `tracing-appender` (rotação diária/tamanho) | Logs estruturados rotacionados (`RNF-19`) com wrapper `Redacted<T>` impedindo vazamento de senhas ou clipboard. |
@@ -163,12 +164,13 @@ c-connect/
 
 ### 3.2. ADRs Críticos
 
-#### ADR-01 — Travessia de NAT, Conexão Direta e Fallback Opaco (`RNF-14`)
-1. Ao iniciar uma sessão, o `cc-signal-server` informa às duas pontas seus endpoints públicos observados (STUN-like) e um **Relay Ticket** assinado (Ed25519) com validade curta (ex.: 60s).
-2. As pontas executam tentativa paralela (*Happy Eyeballs*):
-   * **Caminho 1 (Preferencial):** *UDP hole punching* + QUIC direto ponta a ponta.
-   * **Caminho 2 (Fallback Transparente — após 800 ms sem resposta direta):** conexão ao `cc-relay-server` (QUIC UDP ou TCP/TLS 443) apresentando o *Relay Ticket*.
-3. **Opacidade Absoluta:** mesmo no Caminho 2, o handshake **Noise E2EE** ocorre diretamente entre Técnico e Assistido dentro do túnel do relay; o relay apenas encaminha frames criptografados entre dois sockets pareados pelo `SessionId`.
+#### ADR-01 — Sinalização Unificada (QUIC + Fallback TCP/TLS 443), Travessia de NAT e Relay Opaco (`RNF-14`)
+1. O canal Cliente ↔ `cc-signal-server` conecta-se preferencialmente via **QUIC (UDP)**, unificando sinalização e observação *STUN-like* do endpoint público UDP do cliente em uma única conexão; em redes que bloqueiam UDP, realiza **fallback automático para TCP/TLS na porta 443** (sinalizando indisponibilidade de UDP para preferir o relay TCP/TLS).
+2. Ao iniciar uma sessão, o `cc-signal-server` informa às duas pontas seus endpoints públicos observados (quando em QUIC/UDP) e um **Relay Ticket** assinado (Ed25519) com validade curta (ex.: 60s).
+3. As pontas executam tentativa paralela (*Happy Eyeballs*):
+   * **Caminho 1 (Preferencial, quando ambos possuem endpoint UDP):** *UDP hole punching* + QUIC direto ponta a ponta.
+   * **Caminho 2 (Fallback Transparente — após 800 ms sem resposta direta, ou imediato quando sinalização caiu para TCP/TLS):** conexão ao `cc-relay-server` (QUIC UDP ou TCP/TLS 443) apresentando o *Relay Ticket*.
+4. **Opacidade Absoluta:** mesmo no Caminho 2, o handshake **Noise E2EE** ocorre diretamente entre Técnico e Assistido dentro do túnel do relay; o relay apenas encaminha frames criptografados entre dois sockets pareados pelo `SessionId`.
 
 #### ADR-02 — Elevação de Privilégios como Modo Padrão (`RF-38` — P0)
 Para garantir que o Técnico consiga instalar softwares/serviços, alterar configurações do SO, acessar pastas protegidas e interagir com prompts UAC/administrativos **já no MVP**:
@@ -194,25 +196,32 @@ Sobre a conexão multiplexada (QUIC streams ou mux interno sobre TCP/TLS), cada 
 4. **Prioridade 3 (Média — Confiável):** Sincronização de clipboard (`RF-30`..`RF-32`).
 5. **Prioridade 4 (Fundo — Confiável com Backpressure):** Transferência de arquivos em chunks (64 KiB) com limite de janela adaptativo para jamais saturar ou congelar os canais 0–2 (`RNF-05`).
 
-#### ADR-04 — Identificação Organizacional sem Comercialização (`RNF-09`)
-* Como o C-Connect é de uso interno proprietário, cada build/instalação carrega uma **Chave Pública/Token Organizacional (`OrgKey`)** configurável em tempo de build ou arquivo de política interna.
-* O `cc-signal-server` valida o desafio assinado com a `OrgKey` durante o registro e solicitação de sessão, rejeitando conexões de terceiros externos que não pertençam à organização, sem exigir cadastro de conta individual pelo usuário final ad-hoc.
-
 ---
 
 ## 4. Especificação de Domínio, Máquinas de Estado e Protocolo
 
 ### 4.1. Entidades e Value Objects (`cc-domain`)
 
-* `DeviceId`: número único de 9 dígitos (ex.: `123456789`, formatado na UI como `123 456 789`), gerado de forma determinística/verificável no primeiro registro e vinculado a um par de chaves **Ed25519** local para impedir falsificação de ID (`RF-03`).
+* `DeviceId`: número único de 9 dígitos (ex.: `123456789`, formatado na UI como `123 456 789`), **sempre persistente (nunca efêmero — inclusive no modo portátil)**, gerado no primeiro registro, armazenado localmente com o par de chaves **Ed25519** e persistido permanentemente na nuvem (`DeviceId -> PublicKey`) para impedir falsificação de ID e viabilizar o histórico de conexões (`RF-03`, `RF-33`).
 * `SessionId`: UUID v7/aleatório de 128 bits único por tentativa de conexão.
 * `ExecutionMode`: `Portable | InstalledService | ElevatedHelper`.
 * `ElevationState`: `ElevatedNative | ElevatedOnDemand | Elevating | StandardFallback`.
 * `PermissionSet`: estrutura imutável com flags explícitas `{ allow_input: bool, allow_clipboard: bool, allow_file_transfer: bool, view_only: bool }`, com validação das regras `RN-04` e `RN-05`.
-* `UnattendedPolicy`: `{ enabled: bool (default: false — RN-03), password_hash: Option<Argon2Hash>, permissions: PermissionSet, inactivity_timeout_secs: Option<u64> (default: None — RN-06) }`.
+* `UnattendedPolicy`: `{ enabled: bool (default: false — RN-03), password_hash: Option<Argon2Hash>, permissions: PermissionSet, inactivity_timeout_secs: Option<u64> (default: None — RN-06) }`, habilitável tanto no modo instalado quanto no modo portátil (quando explicitamente configurado pelo usuário).
 * `BruteForceGuard`: máquina determinística que contabiliza falhas consecutivas de senha por origem/dispositivo, aplicando atraso exponencial e bloqueio temporário (`RF-14`).
 * `TransferTask`: estado de transferência de arquivo/diretório (`Queued | Running | Completed | Cancelled | Failed`), contagem de bytes, taxa estimada e `ConflictStrategy` (`Overwrite | Skip | Rename | Ask`).
 * `FailSafeInputTracker`: rastreia teclas e botões de mouse atualmente pressionados pelo controlador remoto para sintetizar eventos de soltura (`KeyUp`/`MouseUp`) automaticamente em caso de desconexão abrupta (`RNF-16`).
+
+#### Parâmetros Padrão Propostos (Configuráveis — Sujeitos à Validação Final)
+
+| Parâmetro | Requisito | Valor Padrão Proposto |
+| :--- | :---: | :--- |
+| **Política de Senha Não Assistida** | `RF-11` | Mínimo **10 caracteres** (máx. 128), exigindo ao menos **3 de 4 classes** (maiúscula, minúscula, dígito, símbolo). |
+| **Proteção Contra Força Bruta** | `RF-14` | Backoff progressivo a partir da **3ª falha** (`2s`, `4s`, `8s`) e **bloqueio de 15 min (900s)** após **5 falhas consecutivas** por origem; reset após sucesso ou fim do cooldown. |
+| **Timeout de Solicitação Assistida** | `RF-10` | **120 segundos** (configurável). |
+| **Limites de Payload no Clipboard** | `RF-32` | Texto: **1 MiB**; Imagem (PNG/WebP): **5 MiB**; Arquivo via clipboard: **10 MiB** (acima disso, aviso não bloqueante). |
+| **Janela de Reconexão (Microquedas)** | `RNF-15` | **30 segundos** com backoff exponencial (`500ms`, `1s`, `2s`, `4s`, teto `5s`). |
+| **Orçamento Binário Portátil (CI)** | `RNF-13` | Meta **≤ 15 MiB**; alerta de CI acima de **20 MiB** (build `release` com LTO + strip). |
 
 ### 4.2. Máquina de Estados da Sessão (`SessionState`)
 
@@ -220,7 +229,7 @@ Sobre a conexão multiplexada (QUIC streams ou mux interno sobre TCP/TLS), cada 
 stateDiagram-v2
     [*] --> Idle
     Idle --> Locating : RequestConnection(DeviceId)
-    Locating --> Failed : DeviceOffline / OrgUnauthorized
+    Locating --> Failed : DeviceOffline
     Locating --> PendingApproval : AssistedMode
     Locating --> AuthenticatingUnattended : UnattendedMode
 
@@ -230,7 +239,8 @@ stateDiagram-v2
     PendingApproval --> ActiveStandard : UserAcceptedStandard
 
     AuthenticatingUnattended --> RateLimited : TooManyFailures (RF-14)
-    AuthenticatingUnattended --> ActiveElevated : PasswordValid (Serviço Elevado)
+    AuthenticatingUnattended --> ActiveElevated : PasswordValid (Serviço/Contexto Elevado)
+    AuthenticatingUnattended --> ActiveStandard : PasswordValid (Modo Portátil Padrão)
     AuthenticatingUnattended --> Rejected : InvalidPassword
 
     Elevating --> ActiveElevated : ElevationHandoverSuccess
@@ -298,9 +308,10 @@ Organizada estritamente no padrão **MVU (Model–View–Update)** do `iced`:
 
 ### 5.3. Serviços em Nuvem (`cc-signal-server` e `cc-relay-server`)
 * **`cc-signal-server`:**
-  * Mantém registro em memória concorrente (`DeviceRegistryPort`) de dispositivos conectados (`DeviceId` → chave pública Ed25519, endereço observado, versão do protocolo, timestamp de heartbeat, canal de notificação ativa).
-  * Valida assinatura Ed25519 na posse do `DeviceId` (impede hijacking) e valida credencial organizacional (`RNF-09`).
-  * Verifica compatibilidade mínima de protocolo (`RNF-20`) e responde com erro tipado se cliente estiver obsoleto.
+  * Aceita conexões de clientes via **QUIC (UDP)** (unificando sinalização + observação de endpoint público UDP) com **fallback automático TCP/TLS na porta 443** (`ADR-01`).
+  * Persiste duravelmente em disco (`DeviceIdentityStorePort` sobre `redb`) o vínculo permanente `DeviceId -> PublicKey Ed25519`, garantindo que o ID nunca seja efêmero nem sequestrado mesmo após expiração de TTL ou reinício do servidor (`RF-03`, `RF-33`).
+  * Mantém registro de presença online em memória (`PresenceRegistryPort`: endereço observado, versão do protocolo, timestamp de heartbeat, canal de notificação ativa) com expiração por TTL.
+  * Valida assinatura Ed25519 na posse do `DeviceId` (impede hijacking) e verifica compatibilidade mínima de protocolo (`RNF-20`), respondendo com erro tipado se cliente estiver obsoleto.
   * Emite `RelayTicket` assinado contendo `{ session_id, expires_at, max_bandwidth_hint, relay_node_addr }` para uso no `cc-relay-server`.
 * **`cc-relay-server`:**
   * Totalmente *stateless* em relação a banco de dados: valida a assinatura do `RelayTicket` usando a chave pública do `cc-signal-server`.
@@ -351,9 +362,9 @@ Estas regras são **obrigatórias** para todo o código do repositório e verifi
 
 | Recurso | Camada | Casos de Teste Obrigatórios (Mínimo 2 por Recurso) |
 | :--- | :---: | :--- |
-| **RF-01** Execução Portátil | Unit / Integração | 1. `rf01_portable_starts_without_admin_or_install_and_leaves_no_background_service_on_exit` — inicia em modo portátil sem privilégio prévio, gera estado efêmero e confirma ausência de instalação/serviço ao encerrar (`RN-02`).<br>2. `rf01_portable_does_not_persist_unattended_or_system_changes_without_explicit_action` — valida que fechar sessão portátil sem acesso completo não altera arquivos de sistema nem ativa acesso não assistido. |
+| **RF-01** Execução Portátil | Unit / Integração | 1. `rf01_portable_starts_without_admin_or_install_and_leaves_no_background_service_on_exit` — inicia em modo portátil sem privilégio prévio, preserva apenas a identidade persistente `DeviceId` em espaço do usuário e confirma ausência de instalação/serviço ao encerrar (`RN-02`).<br>2. `rf01_portable_does_not_persist_unattended_or_system_changes_without_explicit_action` — valida que fechar sessão portátil sem acesso completo não altera arquivos de sistema nem ativa acesso não assistido automaticamente. |
 | **RF-02** Modo Instalado (Serviço) | Unit / Contrato | 1. `rf02_install_service_registers_autostart_and_elevated_context` — confirma registro do serviço do sistema com flag de inicialização no boot e contexto elevado nativo.<br>2. `rf02_uninstall_service_removes_daemon_and_keeps_clean_state_on_failure` — valida remoção limpa e retorno de erro tipado se acionado sem privilégio administrativo. |
-| **RF-03** Identificação Única (ID) | Unit / Integração | 1. `rf03_device_id_is_unique_persistent_and_formatted_in_readable_blocks` — verifica geração de ID de 9 dígitos, persistência entre reinícios com mesma chave Ed25519 e formatação `123 456 789`.<br>2. `rf03_signal_server_rejects_duplicate_id_spoofing_with_wrong_public_key` — impede que outro dispositivo assuma um `DeviceId` existente sem possuir a chave privada correspondente. |
+| **RF-03** Identificação Única (ID) | Unit / Integração | 1. `rf03_device_id_is_unique_persistent_and_formatted_in_readable_blocks` — verifica geração de ID de 9 dígitos, persistência permanente entre reinícios (inclusive no modo portátil) com mesma chave Ed25519 local e na nuvem, e formatação `123 456 789`.<br>2. `rf03_signal_server_rejects_duplicate_id_spoofing_with_wrong_public_key` — impede que outro dispositivo assuma um `DeviceId` existente (mesmo após expiração de TTL ou reinício do servidor) sem possuir a chave privada correspondente. |
 | **RF-04** Status de Conectividade | Unit | 1. `rf04_status_transitions_connecting_to_online_on_signal_ack` — valida transição de `Offline -> Connecting -> Online` após registro bem-sucedido na nuvem.<br>2. `rf04_status_transitions_to_reconnecting_and_offline_with_clear_error_on_network_loss` — valida detecção de falha de heartbeat e exposição de motivo legível para a UI. |
 | **RF-05** Nome Amigável do Solicitante | Unit | 1. `rf05_requester_display_name_is_persisted_and_sent_in_access_request` — confirma envio do nome configurado pelo técnico na mensagem `AccessRequest`.<br>2. `rf05_empty_or_oversized_display_name_is_sanitized_or_falls_back_to_device_id` — valida rejeição/truncamento seguro contra payloads inválidos e fallback para o ID do técnico. |
 | **RF-38** Elevação de Privilégios como Modo Padrão *(P0)* | Unit / Integração | 1. `rf38_default_connection_offers_elevated_mode_and_completes_handover_preserving_session` — valida que o aceite padrão aciona elevação, autentica o token efêmero de handover IPC, promove para `ElevatedOnDemand` e mantém a mesma `SessionId` com acesso a pastas/ações administrativas.<br>2. `rf38_technician_can_elevate_standard_user_with_admin_credentials_zeroized_after_use` — valida envio E2EE de credenciais administrativas pelo técnico, promoção bem-sucedida da sessão e limpeza de memória (`zeroize`).<br>3. `rf38_elevation_denied_falls_back_transparently_to_standard_mode_with_on_demand_retry` — valida `RN-07`: se o usuário cancelar/não possuir admin, a sessão prossegue em `StandardFallback` com alerta ao técnico e opção ativa de solicitar elevação depois. |
@@ -372,8 +383,8 @@ Estas regras são **obrigatórias** para todo o código do repositório e verifi
 
 | Recurso | Camada | Casos de Teste Obrigatórios (Mínimo 2 por Recurso) |
 | :--- | :---: | :--- |
-| **RF-11** Configuração de Senha Fixa | Unit | 1. `rf11_unattended_is_disabled_by_default_and_stores_argon2_hash_when_enabled` — valida `RN-03` (desativado por padrão) e armazenamento exclusivamente em hash Argon2id (nunca texto puro, `RNF-08`).<br>2. `rf11_weak_password_is_rejected_by_domain_policy` — valida rejeição de senhas abaixo do critério mínimo de comprimento/complexidade. |
-| **RF-12** Autenticação Direta | Integração | 1. `rf12_valid_unattended_password_starts_session_without_local_approval` — autentica via desafio/resposta E2EE e entra em `ActiveElevated` sem intervenção humana.<br>2. `rf12_invalid_unattended_password_is_rejected_without_leaking_state` — rejeita senha incorreta e mantém máquina bloqueada sem iniciar captura de tela. |
+| **RF-11** Configuração de Senha Fixa | Unit | 1. `rf11_unattended_is_disabled_by_default_and_stores_argon2_hash_when_enabled` — valida `RN-03` (desativado por padrão tanto no modo instalado quanto no portátil) e armazenamento exclusivamente em hash Argon2id (nunca texto puro, `RNF-08`).<br>2. `rf11_weak_password_is_rejected_by_domain_policy` — valida rejeição de senhas abaixo do critério mínimo de comprimento/complexidade. |
+| **RF-12** Autenticação Direta | Integração | 1. `rf12_valid_unattended_password_starts_session_without_local_approval` — autentica via desafio/resposta E2EE sem intervenção humana, entrando em `ActiveElevated` (serviço instalado) ou `ActiveStandard` (modo portátil com opção de elevação sob demanda `RF-38`).<br>2. `rf12_invalid_unattended_password_is_rejected_without_leaking_state` — rejeita senha incorreta e mantém máquina bloqueada sem iniciar captura de tela. |
 | **RF-13** Disponibilidade Pré-Login | Contrato / Unit | 1. `rf13_service_mode_registers_online_and_accepts_unattended_session_without_user_login` — simula ausência de sessão de usuário interativa e valida que o serviço aceita autenticação e encaminha captura da tela de login.<br>2. `rf13_session_survives_transition_from_lock_screen_to_user_desktop` — valida continuidade da sessão quando o técnico efetua login no SO remoto e o desktop ativo muda. |
 | **RF-14** Proteção Força Bruta e Revogação | Unit | 1. `rf14_consecutive_failed_attempts_trigger_progressive_backoff_and_lockout` — valida bloqueio temporário após N falhas consecutivas e liberação após janela de cooldown via `FakeClock`.<br>2. `rf14_password_rotation_or_disable_invalidates_previous_credentials_immediately` — altera/desabilita senha não assistida e confirma rejeição imediata da credencial antiga memorizada. |
 | **RF-15** Perfil de Permissões Não Assistido | Unit | 1. `rf15_unattended_policy_enforces_configured_view_only_and_transfer_flags` — valida que sessão autenticada herda exatamente as permissões configuradas pelo administrador local.<br>2. `rf15_controller_cannot_self_escalate_beyond_unattended_policy` — valida `RN-05`: tentativa do controlador de habilitar input ou arquivo acima da política da máquina remota é rejeitada. |
@@ -384,7 +395,7 @@ Estas regras são **obrigatórias** para todo o código do repositório e verifi
 | :--- | :---: | :--- |
 | **RF-16** Transmissão de Tela em Tempo Real | Unit / Integração | 1. `rf16_screen_capture_encodes_transmits_and_decodes_frame_within_protocol` — pipeline completo `ScreenCapturePort -> VideoCodecPort -> Transport -> Decoder` com quadro válido entregue.<br>2. `rf16_congestion_drops_stale_intermediate_frames_and_requests_keyframe` — garante priorização de baixa latência (`RNF-03`) descartando frames obsoletos em backlog e recuperando imagem íntegra. |
 | **RF-17** Controle Mouse e Teclado Multiplataforma | Unit / Contrato | 1. `rf17_mouse_coordinates_normalize_and_scale_accurately_across_resolutions` — valida tradução de cliques, arrastar e scroll entre diferentes resoluções e fatores de DPI.<br>2. `rf17_keyboard_maps_abnt2_and_cross_os_modifiers_ctrl_cmd_correctly` — valida mapeamento bidirecional de teclas modificadoras (`Ctrl`/`Cmd`), dead keys e acentuação ABNT2 entre Win/macOS/Linux. |
-| **RF-18** Múltiplos Monitores | Unit | 1. `rf18_monitor_enumeration_and_switching_updates_capture_target_and_bounds` — alterna entre Monitor 1 e Monitor 2 (incluindo coordenadas negativas no desktop virtual) e verifica retângulo de captura/input.<br>2. `rf18_disconnected_monitor_falls_back_gracefully_to_primary_display` — simula desconexão de monitor secundário durante sessão e confirma fallback sem crash. |
+| **RF-18** Múltiplos Monitores | Unit | 1. `rf18_monitor_enumeration_and_switching_updates_capture_target_and_bounds` — alterna entre monitores individuais (Monitor 1 e Monitor 2, incluindo coordenadas negativas no desktop virtual) e verifica retângulo de captura/input.<br>2. `rf18_disconnected_monitor_falls_back_gracefully_to_primary_display` — simula desconexão de monitor secundário durante sessão e confirma fallback sem crash. |
 | **RF-19** Modos de Escala e Visualização | Unit | 1. `rf19_scale_modes_compute_expected_viewport_and_pointer_projection` — testa projeção de coordenadas nos modos *Ajustar à janela*, *1:1 com scroll* e *Tela Cheia*.<br>2. `rf19_aspect_ratio_letterboxing_ignores_out_of_bounds_pointer_clicks` — garante que cliques nas faixas laterais de letterboxing não enviam coordenadas inválidas ao remoto. |
 | **RF-20** Modos de Qualidade vs. Fluidez | Unit | 1. `rf20_switching_quality_profile_reconfigures_encoder_bitrate_and_fps_targets` — valida parâmetros distintos para *Balanceado*, *Melhor Qualidade* e *Melhor Velocidade*.<br>2. `rf20_auto_profile_adapts_down_on_packet_loss_and_recovers_on_stable_link` — simula perda de pacotes e confirma redução automática de bitrate seguida de recuperação gradual. |
 | **RF-21** Exibição do Cursor Remoto | Unit | 1. `rf21_cursor_shape_and_hotspot_updates_propagate_to_controller` — valida transmissão de alterações de cursor (seta, texto, carregando) e coordenadas de hotspot.<br>2. `rf21_unchanged_cursor_shape_is_deduplicated_to_save_bandwidth` — garante que formas de cursor idênticas não reenviam bitmap repetidamente. |
@@ -429,7 +440,7 @@ Estas regras são **obrigatórias** para todo o código do repositório e verifi
 
 | Capacidade / RNF | Camada | Casos de Teste Obrigatórios (Mínimo 2) |
 | :--- | :---: | :--- |
-| **Cloud Signal Server** (Descoberta e Presença) | Unit / Integração | 1. `cloud_signal_registers_resolves_and_expires_stale_device_after_heartbeat_ttl` — registra dispositivo, resolve ID online e remove após expiração de TTL via `FakeClock`.<br>2. `cloud_signal_rejects_unauthorized_org_and_incompatible_protocol_version` — valida `RNF-09` (rejeição de cliente fora da organização) e `RNF-20` (incompatibilidade de versão). |
+| **Cloud Signal Server** (Descoberta, Identidade e Presença) | Unit / Integração | 1. `cloud_signal_registers_resolves_and_expires_stale_device_after_heartbeat_ttl` — registra dispositivo persistindo `DeviceId -> PublicKey`, resolve ID online, expira apenas presença após TTL via `FakeClock` e mantém vínculo permanente contra spoofing mesmo após reinício.<br>2. `cloud_signal_rejects_incompatible_protocol_version_and_invalid_signature` — valida rejeição de assinatura Ed25519 inválida e de versão de protocolo incompatível (`RNF-20`), tanto em QUIC quanto no fallback TCP/TLS 443. |
 | **Cloud Relay Server** (Retransmissão Opaca) | Integração | 1. `cloud_relay_pairs_valid_tickets_and_forwards_encrypted_bytes_opaquely` — valida pareamento de dois clientes com `RelayTicket` assinado e encaminhamento integral sem acesso a plaintext (`RNF-07`, `RNF-14`).<br>2. `cloud_relay_rejects_expired_or_tampered_ticket_and_enforces_idle_timeout` — rejeita tickets adulterados/expirados e encerra sessões ociosas automaticamente. |
 | **E2EE (`RNF-06`, `RNF-07`)** | Unit | 1. `crypto_noise_handshake_establishes_e2ee_and_detects_ciphertext_tampering` — confirma confidencialidade e rejeição de qualquer bit alterado em trânsito.<br>2. `crypto_rejects_mitm_with_mismatched_peer_ed25519_identity` — garante detecção imediata de ataque *man-in-the-middle* caso a chave pública do peer não corresponda à identidade esperada. |
 | **QoS e Priorização (`RNF-05`)** | Integração | 1. `transport_qos_delivers_input_and_control_ahead_of_bulk_file_transfer` — satura canal de arquivos com payload grande e mede entrega prioritária de mensagens de controle/input sem travamento.<br>2. `transport_backpressure_throttles_file_stream_without_dropping_control_channel` — garante estabilidade de memória e ausência de queda do canal de controle sob banda restrita. |
@@ -446,7 +457,7 @@ Para manter o executável portátil ad-hoc enxuto e rápido para download:
 * `codegen-units = 1`
 * `strip = "symbols"` (símbolos separados em artefatos de debug para diagnóstico interno)
 * `panic = "abort"` nos binários de produção (reduz tamanho do executável)
-* Verificação automatizada no CI com alerta caso o binário portátil ultrapasse o orçamento de tamanho alvo definido pela equipe.
+* Verificação automatizada no CI com alerta caso o binário portátil ultrapasse o orçamento de tamanho alvo (meta proposta: **≤ 15 MiB**; alerta acima de **20 MiB**).
 
 ### 8.2. Empacotamento e Distribuição por Plataforma
 * **Windows:** executável único `c-connect.exe` (modo portátil + comando interno de instalação como Serviço Windows), assinado digitalmente com certificado Authenticode (mitigação de SmartScreen da Matriz de Riscos do PRD).
@@ -457,7 +468,7 @@ Para manter o executável portátil ad-hoc enxuto e rápido para download:
 ### 8.3. Pipeline de CI Obrigatório
 Cada *Pull Request* deve passar por:
 1. **Qualidade Estática:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, validação de `#![forbid(unsafe_code)]` nas camadas internas e `cargo deny`/`cargo audit`.
-2. **Matriz de Testes Multiplataforma:** execução completa de `cargo test --workspace` em runners **Linux**, **Windows** e **macOS**.
+2. **Matriz de Testes Multiplataforma:** execução completa e obrigatória de `cargo test --workspace` em runners **Windows** e **Linux** desde o início (com runner **macOS** adicional para compatibilidade arquitetural).
 3. **Verificação de Cobertura de Requisitos:** conferência da suíte de testes contra a Matriz da Seção 7 (garantindo ≥ 2 testes por recurso implementado).
 4. **Build de Artefatos:** compilação `release` dos 3 binários (`cc-desktop`, `cc-signal-server`, `cc-relay-server`) e validação do orçamento de tamanho do executável portátil.
 
