@@ -19,6 +19,7 @@ members = [
 version = "0.1.0"
 edition = "2024"
 publish = true
+license = "LicenseRef-Proprietary"
 
 [workspace.lints.rust]
 missing_docs = "warn"
