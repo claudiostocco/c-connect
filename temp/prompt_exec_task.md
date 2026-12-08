@@ -5,10 +5,10 @@ Desenvolvimento seguindo o `plan.md`.
 - Use `prd.md` e `spec.md` como fontes de verdade para requisitos. Se o plano divergir deles, pare e me avise.
 
 ## Escopo desta sessão
-Implemente apenas a **Fase 0** do `plan.md`. Não avance para a próxima fase sem minha aprovação.
+Implemente apenas a próxima **Fase** do `plan.md`. Não avance para a próxima fase sem minha aprovação.
 
 ## Como trabalhar
-1. Releia a Fase 0 e confirme em poucas linhas o que vai implementar e em que ordem.
+1. Releia a Fase a ser implementada e confirme em poucas linhas o que vai implementar e em que ordem.
 2. Execute uma tarefa por vez, respeitando as dependências entre elas.
 3. Para cada tarefa:
    - escreva os testes junto com o código (ou antes, quando fizer sentido);
