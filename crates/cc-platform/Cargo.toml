@@ -1,0 +1,19 @@
+[package]
+name = "cc-platform"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+cc-domain.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

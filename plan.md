@@ -121,19 +121,19 @@ Cada fase entrega um workspace compilável e testável, encerrando apenas após 
 
 ### Fase 0 — Bootstrap do Workspace, Observabilidade e CI Base
 
-- [ ] **T0.1 — Configurar Cargo Workspace, lints globais e esqueleto dos crates**
+- [x] **T0.1 — Configurar Cargo Workspace, lints globais e esqueleto dos crates**
   - **Requisitos:** [spec.md §2.2, §6.1–§6.2, §8.1](./spec.md), `RNF-13`.
   - **Arquivos/Módulos:** `Cargo.toml`, `rustfmt.toml`, `clippy.toml`, esqueletos `Cargo.toml`/`src/lib.rs`/`src/main.rs` em `crates/*` e `apps/*`.
   - **Dependências:** Nenhuma.
   - **Critério de aceite:** `cargo check --workspace --all-targets` compila com `#![forbid(unsafe_code)]` nas camadas definidas, lints `unwrap_used`/`expect_used`/`panic` ativos e perfil `[profile.release]` configurado (`lto = "fat"`, `codegen-units = 1`, `strip = "symbols"`, `panic = "abort"`).
 
-- [ ] **T0.2 — Implementar logging estruturado rotacionado e redação de segredos**
+- [x] **T0.2 — Implementar logging estruturado rotacionado e redação de segredos**
   - **Requisitos:** `RNF-19`, [spec.md §6.4, §7.3](./spec.md).
   - **Arquivos/Módulos:** `crates/cc-platform/src/common/logging.rs`, `crates/cc-domain/src/redacted.rs`.
   - **Dependências:** `T0.1`.
   - **Critério de aceite:** Rotação de arquivos de log funcional com `tracing-appender`; wrapper `Redacted<T>` mascara valores em `Debug`/`Display`; teste obrigatório `structured_logger_redacts_passwords_admin_credentials_and_clipboard_content` verde.
 
-- [ ] **T0.3 — Configurar pipeline de CI multiplataforma e verificação de orçamento de binário**
+- [x] **T0.3 — Configurar pipeline de CI multiplataforma e verificação de orçamento de binário**
   - **Requisitos:** `RNF-11`, `RNF-13`, [spec.md §6.6, §8.3](./spec.md).
   - **Arquivos/Módulos:** `.github/workflows/ci.yml`, `deny.toml`.
   - **Dependências:** `T0.1`.
@@ -550,3 +550,13 @@ Estes valores padrão configuráveis foram propostos na [spec.md §4.1](./spec.m
 | `ADR-01` | Sinalização unificada QUIC + fallback TCP/TLS 443 e Relay opaco | `T1.6`, `T2.3`, `T2.4`, `T2.5`, `T2.7` |
 | `ADR-02` | Elevação padrão e handover IPC sem perda de sessão | `T3.4`, `T4.5`, `T4.8`, `T5.3`, `T5.4` |
 | `ADR-03` | Priorização de fluxos QoS em 5 níveis | `T2.6`, `T2.7` |
+
+---
+
+## Notas de implementação
+
+### Fase 0
+- **Dependências não utilizadas (Cargo 1.100):** o Cargo 1.100 habilita `cargo::unused_dependencies` e `cargo::unused_workspace_dependencies` por padrão. Para manter build e `clippy` com zero warnings, as dependências internas entre crates e `[workspace.dependencies]` estão sendo declaradas incrementalmente à medida que cada crate passa a utilizá-las, preservando a *Dependency Rule* em tempo de compilação.
+- **`rustfmt.toml`:** `imports_granularity = "Crate"` foi configurado conforme `AGENTS.md §5`; no canal `stable` o `rustfmt` emite aviso não-bloqueante informando que a opção requer `nightly`, mas mantém exit code 0.
+- **Orçamento de binário no CI (`T0.3`):** `.github/workflows/ci.yml` aplica a meta de **≤ 25 MiB** e alerta acima de **50 MiB** conforme `AGENTS.md §4` (que prevalece sobre os valores anteriores de 15/20 MiB em `plan.md`/`spec.md`).
+- **Auditoria local (`T0.3`):** `cargo deny check` (`advisories ok, bans ok, licenses ok, sources ok`) e `cargo audit` (0 vulnerabilidades) validados localmente; `license = "LicenseRef-Proprietary"` foi definido no workspace e `allow-wildcard-paths = true` + `unused-allowed-license = "allow"` em `deny.toml`.
